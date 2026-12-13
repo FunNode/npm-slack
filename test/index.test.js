@@ -3,6 +3,8 @@ const chai = require('chai');
 const { expect } = chai;
 const sinon = require('sinon');
 const proxyquire = require('proxyquire');
+// The encoder request uses for form bodies
+const qs = require('qs');
 
 chai.use(require('sinon-chai'));
 chai.use(require('chai-as-promised'));
@@ -71,6 +73,31 @@ describe('Slack', function () {
           }, 
           url: 'https://slack.com/api/chat.postMessage',
         });
+      });
+
+      it('sends an error as its stack', function () {
+        const err = new Error('boom');
+        slack.send_message(err);
+        expect(requestLib.post.args[0][0].form.text).to.equal(err.stack);
+      });
+
+      it('sends an error without a stack as its message', function () {
+        const err = new Error('boom');
+        err.stack = undefined;
+        slack.send_message(err);
+        expect(requestLib.post.args[0][0].form.text).to.equal('boom');
+      });
+
+      it('sends an object that refers back to itself as a string the form encoder can finish', function () {
+        const value = { request: { agent: {} } };
+        value.request.agent.owner = value;
+        value.request.res = value.request;
+        slack.send_message(value);
+
+        const { form } = requestLib.post.args[0][0];
+        expect(form.text).to.be.a('string');
+        expect(form.text).to.include('[Circular');
+        expect(qs.stringify(form)).to.include('text=');
       });
 
       it('sends message and returns response of the request', async function () {
